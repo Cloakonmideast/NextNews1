@@ -1,138 +1,94 @@
-import React, { useState } from "react";
-import { ArrowLeft, Maximize2, Camera, Save } from "lucide-react";
+import { useRef, useState } from "react";
+import { ArrowLeft, Maximize2, Save } from "lucide-react";
 import { Link } from "react-router-dom";
+import { getAnchorSettings, saveAnchorSettings } from "../anchorSettings";
 
-const CustomizeAvatar = () => {
-  const characteristics = [
-    { name: "Gender", options: ["Male", "Female"] },
-    { name: "Age", options: ["Young", "Middle-aged", "Senior"] },
-    { name: "Style", options: ["Professional", "Casual", "Formal"] },
-  ];
+export default function CustomizeAvatar() {
+  const video = useRef(null);
+  const [settings, setSettings] = useState(getAnchorSettings);
+  const [playing, setPlaying] = useState(false);
+  const [status, setStatus] = useState("");
 
-  const [selectedOptions, setSelectedOptions] = useState({
-    Gender: "Male",
-    Age: "Young",
-    Style: "Professional",
-    Voice: "Natural Voice 1",
-    SpeechRate: 50,
-    Pitch: 50,
-  });
+  async function preview() {
+    if (playing) {
+      video.current.pause();
+      return;
+    }
+    video.current.playbackRate = settings.speed;
+    try {
+      await video.current.play();
+      setStatus("");
+    } catch {
+      setStatus("The animation could not start.");
+    }
+  }
 
-  const handleOptionSelect = (category, option) => {
-    setSelectedOptions((prev) => ({ ...prev, [category]: option }));
-  };
-
-  const handleVoiceChange = (event) => {
-    setSelectedOptions((prev) => ({ ...prev, Voice: event.target.value }));
-  };
-
-  const handleRangeChange = (event, type) => {
-    setSelectedOptions((prev) => ({ ...prev, [type]: event.target.value }));
-  };
+  function save() {
+    try {
+      saveAnchorSettings(settings);
+      setStatus("Anchor settings saved.");
+    } catch {
+      setStatus("This browser could not save your settings.");
+    }
+  }
 
   return (
-    <div className="min-h-screen">
-      {/* Header */}
-      <nav className="bg-white/10 backdrop-blur-lg p-4 flex items-center justify-between border-b border-white/10 shadow-md">
-        <div className="flex items-center space-x-4">
-          <Link
-            to="/demo/anchor"
-            className="p-2 rounded-full hover:bg-white/20 transition"
-          >
-            <ArrowLeft className="text-white w-6 h-6" />
-          </Link>
-          <h1 className="text-lg font-semibold">Go back to AI Anchor</h1>
-          <button className="ml-280 bg-white/10 px-4 py-2 rounded text-white flex items-center space-x-2 cursor-pointer">
-            <Save className="w-4 h-4" />
-            <span>Save</span>
-          </button>
-        </div>
-      </nav>
-
-      <div className="max-w-4xl mx-auto p-6">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          {/* Avatar Preview */}
-          <div className="bg-[#4A044E] rounded-lg p-6">
-            <div className="relative">
-              <div className="aspect-square bg-gray-700 rounded-lg flex items-center justify-center">
-                <div><img src="../../public/assests/PFPs/avat.jpeg" alt="Ai Avatar" /></div>
-              </div>
-              <button className="absolute top-2 right-2 bg-white/10 p-2 rounded-lg">
-                <Maximize2 className="w-4 h-4 text-white" />
-              </button>
-            </div>
-            <div className="mt-4 flex justify-center">
-              <button className="bg-white/20 px-4 py-2 rounded text-white">
-                Preview Animation
-              </button>
-            </div>
-          </div>
-
-          {/* Customization Controls */}
-          <div className="space-y-6 text-white">
-            {characteristics.map((char) => (
-              <div key={char.name} className="bg-[#3B0764] p-4 rounded-lg">
-                <h3 className="text-lg font-medium mb-3">{char.name}</h3>
-                <div className="grid grid-cols-3 gap-3">
-                  {char.options.map((option) => (
-                    <button
-                      key={option}
-                      className={`px-3 py-2 rounded transition ${
-                        selectedOptions[char.name] === option
-                          ? "bg-[#4A044E] text-white"
-                          : "bg-white/10 hover:bg-white/20"
-                      }`}
-                      onClick={() => handleOptionSelect(char.name, option)}
-                    >
-                      {option}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
-
-            {/* Voice Settings */}
-            <div className="bg-[#3B0764] p-4 rounded-lg">
-              <h3 className="text-lg font-medium mb-3">Voice Settings</h3>
-              <div className="space-y-4">
-                <select
-                  className="w-full bg-white/10 p-2 rounded text-black"
-                  value={selectedOptions.Voice}
-                  onChange={handleVoiceChange}
-                >
-                  <option>Natural Voice 1</option>
-                  <option>Natural Voice 2</option>
-                  <option>Professional Voice</option>
-                </select>
-                <div>
-                  <label className="block text-sm mb-2">Speech Rate</label>
-                  <input
-                    type="range"
-                    className="w-full"
-                    min="0"
-                    max="100"
-                    value={selectedOptions.SpeechRate}
-                    onChange={(e) => handleRangeChange(e, "SpeechRate")}
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm mb-2">Pitch</label>
-                  <input
-                    type="range"
-                    className="w-full"
-                    min="0"
-                    max="100"
-                    value={selectedOptions.Pitch}
-                    onChange={(e) => handleRangeChange(e, "Pitch")}
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+    <main className="mx-auto max-w-5xl space-y-6 p-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <Link to="/demo/anchor" className="inline-flex items-center gap-2 text-sm text-white/65">
+          <ArrowLeft className="h-4 w-4" /> Back to AI Anchor
+        </Link>
+        <button type="button" onClick={save} className="btn-accent flex items-center gap-2">
+          <Save className="h-4 w-4" /> Save
+        </button>
       </div>
-    </div>
+      <h1 className="text-xl font-semibold">Customize AI Anchor</h1>
+      <div className="grid gap-6 md:grid-cols-2">
+        <section className="card space-y-4 p-5">
+          <video
+            ref={video}
+            src="/anchor_video.mp4"
+            poster="/avatars/idle.png"
+            muted loop playsInline preload="metadata"
+            onPlay={() => setPlaying(true)}
+            onPause={() => setPlaying(false)}
+            className="aspect-video w-full rounded-xl object-cover"
+          />
+          <div className="flex items-center justify-between gap-3">
+            <button type="button" className="btn-ghost" onClick={preview}>
+              {playing ? "Pause animation" : "Preview animation"}
+            </button>
+            <button type="button" aria-label="Expand preview" className="p-2"
+              onClick={async () => {
+                try { await video.current.requestFullscreen(); }
+                catch { setStatus("Fullscreen preview is unavailable."); }
+              }}>
+              <Maximize2 className="h-5 w-5" />
+            </button>
+          </div>
+        </section>
+        <section className="card space-y-5 p-5">
+          <div>
+            <label htmlFor="anchor-speed" className="block text-sm">Speech speed · {settings.speed.toFixed(2)}×</label>
+            <input id="anchor-speed" type="range" min="0.7" max="1.2" step="0.05"
+              className="mt-2 w-full accent-cyan-400" value={settings.speed}
+              onChange={(event) => {
+                const speed = Number(event.target.value);
+                setSettings({ ...settings, speed });
+                if (playing) video.current.playbackRate = speed;
+              }}
+            />
+          </div>
+          <div>
+            <label htmlFor="anchor-volume" className="block text-sm">Default volume · {settings.volume}%</label>
+            <input id="anchor-volume" type="range" min="0" max="100"
+              className="mt-2 w-full accent-cyan-400" value={settings.volume}
+              onChange={(event) => setSettings({ ...settings, volume: Number(event.target.value) })}
+            />
+          </div>
+          {status && <p role="status" className="text-sm text-white/70">{status}</p>}
+        </section>
+      </div>
+    </main>
   );
-};
-
-export default CustomizeAvatar;
+}

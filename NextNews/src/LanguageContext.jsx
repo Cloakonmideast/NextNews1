@@ -1,8 +1,8 @@
 // src/LanguageContext.jsx
-import React, { createContext, useState, useContext } from 'react';
+import { useState } from 'react';
+import PropTypes from 'prop-types';
 import { translations } from './translations';
-
-const LanguageContext = createContext();
+import { LanguageContext } from './useLanguage';
 
 export const LanguageProvider = ({ children }) => {
   const [language, setLanguage] = useState('english'); // Default language
@@ -19,5 +19,4 @@ export const LanguageProvider = ({ children }) => {
   );
 };
 
-// Custom hook so we can easily use it in any component
-export const useLanguage = () => useContext(LanguageContext);
+LanguageProvider.propTypes = { children: PropTypes.node.isRequired };

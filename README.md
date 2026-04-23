@@ -1,132 +1,43 @@
 # NextNews
-## Intelligent News Aggregation and Analysis Platform
 
-A comprehensive platform that leverages artificial intelligence to analyze, categorize, and deliver personalized news content. This repository contains both frontend and backend components for a modern news application that uses natural language processing to enhance the news consumption experience.
+NextNews is a React and Vite app with a Flask backend. It finds news through SerpAPI, summarizes articles and answers questions with Gemini, and can turn a search summary into an audio broadcast with ElevenLabs.
 
-## Project Overview
-![NextNews Banner](g1.jpg)
-![NextNews Banner](g2.jpg)
-![NextNews Banner](g3.jpg)
+## Run locally
 
+Use Node.js 20 or later and Python 3.11 or later.
 
-NextNews is designed to transform how users interact with news content by applying advanced AI techniques to:
+1. In `backend`, create a virtual environment and install `requirements.txt`.
+2. Copy `backend/.env.example` to `backend/.env` and set `SERPAPI_API_KEY` and `GEMINI_API_KEY`. Set `ELEVEN_API_KEY` with text-to-speech permission for audio. Set `ELEVEN_VOICE_ID` if your account uses a different voice.
+3. Start the backend.
 
-- Aggregate news from multiple reliable sources
-- Analyze sentiment and context in news articles
-- Provide personalized news recommendations
-- Visualize trends and patterns in news coverage
-- Deliver real-time breaking news alerts
+   ```text
+   cd backend
+   python app.py
+   ```
 
-The project is structured with separate frontend (NextNews) and backend components, following modern web development architecture practices.
+4. In another terminal, start the frontend.
 
-## Repository Structure
+   ```text
+   cd NextNews
+   npm ci
+   npm run dev
+   ```
 
-This repository is organized into the following main directories:
+The frontend uses the Vite proxy for `/api`. If Flask is listening at a different address, set `NEXTNEWS_PROXY_TARGET` before starting Vite.
 
-- **NextNews**: Frontend interface built with JavaScript, using Next.js framework
-- **backend**: Python-based backend services for data processing and AI analysis
+## Build and serve
 
-## Technology Stack
+Run `npm run build` in `NextNews`. Flask serves the resulting `dist` directory and the `/api` endpoints. For a separate frontend host, set `VITE_API_BASE_URL` at build time to the API base, such as `https://api.example.com/api`, and set `NEXTNEWS_ALLOWED_ORIGINS` on the backend to the frontend origins. Configure the frontend host to serve `index.html` for client routes.
 
-### Frontend 
-- Next.js for the user interface
-- Modern JavaScript frameworks for interactive visualizations
-- Responsive design for cross-device compatibility
+The backend saves search sessions, articles, summaries, audio and contact submissions in SQLite. Set `NEXTNEWS_DATABASE` to an absolute path on persistent storage to keep them across deployments. The default is `backend/instance/nextnews.sqlite3`. Contact submissions are recorded in the database’s `feedback` table. A contact submission uses no email service.
 
-### Backend 
-- Python-based API services
-- Natural Language Processing (NLP) algorithms
-- News data aggregation and processing systems
-- AI/ML models for content analysis
+## Framing analysis
 
-## Getting Started
+Open an article and select **Review article**, or review up to five search results in a batch. NextNews checks for loaded language, headline–body mismatch and unclear attribution. Each finding includes an excerpt verified against the extracted article text. The model runs only on request, with one call for the uncached articles in a batch.
 
-### Prerequisites
+## Checks
 
-- Node.js (v14.x or later)
-- Python (3.8 or later)
-- Git
+- Run `python -m unittest discover -v` in `backend`.
+- Run `npm run lint` and `npm run build` in `NextNews`.
 
-### Installation
-
-1. Clone the repository:
-   
-```bash
-
-git clone https://github.com/sa778888/newsai.git
-
-cd newsai
-```
-
-2. Set up frontend:
-
-```bash
-cd NextNews
-
-npm install
-
-npm run dev
-```
-
-
-3. Set up backend:
-
-```bash
-
-cd backend
-
-pip install -r requirements.txt
-
-python app.py
-
-```
-4. Create necessary configuration files:
-- Set up API keys for news sources
-- Configure database connections
-- Set environment variables
-
-## Features
-
-- **News Aggregation**: Collects articles from diverse sources
-- **Sentiment Analysis**: Identifies emotional tone and bias in reporting
-- **Topic Classification**: Categorizes news into relevant topics
-- **Personalized Feed**: Tailors content to user preferences
-- **Search Capabilities**: Finds relevant articles across sources
-- **Visualization Tools**: Presents news trends graphically
-
-## Development
-
-This project follows a modular development approach with:
-
-- Separation of frontend and backend concerns
-- RESTful API architecture
-- Data processing pipelines for news content
-- AI model integration for advanced analysis
-
-## Contribution Guidelines
-
-Contributions to NewsAI are welcome! To contribute:
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add some amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-## License
-
-This project is licensed under the Apache 2.0 License - see the LICENSE file for details.
-
-## Acknowledgments
-
-- News data providers
-- Open-source NLP libraries
-- AI research community
-- Contributors and testers
-
-## Contact
-
-Repository Owner: [sa778888](https://github.com/sa778888)
-
-
-
+Licensed under the Apache License 2.0.
