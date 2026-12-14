@@ -76,6 +76,10 @@ class NewsWorkflowTest(unittest.TestCase):
             self.assertEqual(failed.status_code, 502)
         response = self.first.get("/api" + message["audio_path"])
         self.assertEqual(response.data, b"complete")
+        self.assertTrue(response.headers["Content-Disposition"].startswith("inline"))
+        download = self.first.get("/api" + message["audio_path"] + "?download=1")
+        self.assertEqual(download.headers["Content-Disposition"], "attachment; filename=news-summary.mp3")
+        self.assertEqual(download.data, response.data)
         with app.app_context(), database() as db:
             self.assertEqual(db.execute("SELECT count(*) FROM recordings").fetchone()[0], 1)
 

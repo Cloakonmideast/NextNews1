@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { useLanguage } from "../useLanguage";
 import FramingReview from "../components/FramingReview";
 import { apiRequest, rememberSearch } from "../api";
+import { getSavedSearchResults, saveBatchReviews, saveSearchResults } from "../searchResults";
 
 const languages = [
   "English", "Hindi", "Tamil", "Telugu", "Kannada",
@@ -18,9 +19,9 @@ const Homepage = () => {
   const [loadingTrending, setLoadingTrending] = useState(true);
 
   // Search State
-  const [q, setQ] = useState("");
-  const [resultQuery, setResultQuery] = useState("");
-  const [summaries, setSummaries] = useState([]);
+  const [searchResults, setSearchResults] = useState(getSavedSearchResults);
+  const [q, setQ] = useState(searchResults?.query || "");
+  const summaries = searchResults?.summaries || [];
   const [loadingSearch, setLoadingSearch] = useState(false);
   const [searchError, setSearchError] = useState("");
   const isRTL = language === "urdu";
@@ -53,7 +54,8 @@ const Homepage = () => {
 
     setLoadingSearch(true);
     setSearchError("");
-    setSummaries([]);
+    setSearchResults(null);
+    saveSearchResults(null);
 
     try {
       const { search_id } = await apiRequest("/scrape", { body: { q: query, language } });
@@ -61,8 +63,9 @@ const Homepage = () => {
       const { summaries: items } = await apiRequest("/summarize_news", {
         body: { search_id, language },
       });
-      setSummaries(items);
-      setResultQuery(query);
+      const results = { id: search_id, query, summaries: items };
+      saveSearchResults(results);
+      setSearchResults(results);
 
       setTimeout(() => {
         document.getElementById("summaries-section")?.scrollIntoView({ behavior: "smooth" });
@@ -134,7 +137,7 @@ const Homepage = () => {
         {/* ── Search Summaries ── */}
         {summaries.length > 0 && (
           <div id="summaries-section" className="mb-10 anim-fade-up">
-            <h2 className="text-lg font-semibold text-white/70 mb-5">Results for “{resultQuery}”</h2>
+            <h2 className="text-lg font-semibold text-white/70 mb-5">Results for “{searchResults.query}”</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
               {summaries.map((item) => (
                 <div key={item.id} className="card p-6 bg-[#131318]/90 border-white/[0.05]">
@@ -153,7 +156,13 @@ const Homepage = () => {
               ))}
             </div>
             {reviewableSummaries.length > 0 && (
-              <FramingReview articles={reviewableSummaries} batch />
+              <FramingReview
+                key={searchResults.id}
+                articles={reviewableSummaries}
+                batch
+                initialReviews={searchResults.reviews}
+                onReviewsChange={(reviews) => saveBatchReviews(searchResults.id, reviews)}
+              />
             )}
           </div>
         )}
@@ -192,9 +201,9 @@ const Homepage = () => {
                         {/* Bottom Row */}
                         <div className="mt-auto">
 
-                           <button className="w-full py-2.5 bg-[#1e1e25] group-hover:bg-[#2a2a35] text-white text-[13px] font-medium rounded-lg transition-colors border border-white/[0.05]">
-                             Read Summary
-                           </button>
+                          <span className="block w-full py-2.5 text-center bg-[#1e1e25] group-hover:bg-[#2a2a35] text-white text-[13px] font-medium rounded-lg transition-colors border border-white/[0.05]">
+                            Article details
+                          </span>
                         </div>
                       </div>
                     </Link>

@@ -22,7 +22,7 @@ const Navbar = () => {
           {isLanding ? (
             <>
               <a href="#features" className="text-[15px] text-white/50 hover:text-white transition-colors">Features</a>
-              <a href="#contact" className="text-[15px] text-white/50 hover:text-white transition-colors">Technology</a>
+              <a href="#contact" className="text-[15px] text-white/50 hover:text-white transition-colors">Contact</a>
               <Link to="/demo">
                 <button className="btn-ghost !border-white/20 hover:!border-white/40">Get Started</button>
               </Link>
@@ -48,28 +48,29 @@ const Navbar = () => {
         </div>
 
         {/* Mobile hamburger */}
-        <button className="md:hidden p-2.5 rounded-lg hover:bg-white/[0.05]" onClick={() => setMobileOpen(!mobileOpen)}>
+        <button type="button" aria-label="Navigation menu" aria-expanded={mobileOpen}
+          aria-controls="mobile-navigation" className="md:hidden p-2.5 rounded-lg hover:bg-white/[0.05]"
+          onClick={() => setMobileOpen((open) => !open)}>
           {mobileOpen ? <X className="w-6 h-6 text-white/60" /> : <Menu className="w-6 h-6 text-white/60" />}
         </button>
       </div>
 
       {/* Mobile dropdown */}
-      {mobileOpen && (
-        <div className="md:hidden border-t border-white/[0.05] bg-[#0b0b0f]/95 backdrop-blur-xl anim-fade-in px-6 py-5 space-y-1">
-          {isLanding ? (
-            <>
-              <a href="#features" onClick={() => setMobileOpen(false)} className="block py-3 px-4 text-base text-white/60 hover:text-white rounded-lg hover:bg-white/[0.04]">Features</a>
-              <a href="#contact" onClick={() => setMobileOpen(false)} className="block py-3 px-4 text-base text-white/60 hover:text-white rounded-lg hover:bg-white/[0.04]">Technology</a>
-              <Link to="/demo" onClick={() => setMobileOpen(false)}><button className="btn-ghost w-full mt-3 py-3 !border-white/20">Get Started</button></Link>
-            </>
-          ) : (
-            <>
-              <Link to="/demo" onClick={() => setMobileOpen(false)} className="block py-3 px-4 text-base text-white/60 hover:text-white rounded-lg hover:bg-white/[0.04]">My Feed</Link>
-              <Link to="/demo/anchor" onClick={() => setMobileOpen(false)} className="block py-3 px-4 text-base text-white/60 hover:text-white rounded-lg hover:bg-white/[0.04]">Explore</Link>
-            </>
-          )}
-        </div>
-      )}
+      <div id="mobile-navigation" hidden={!mobileOpen}
+        className="md:hidden border-t border-white/[0.05] bg-[#0b0b0f]/95 backdrop-blur-xl anim-fade-in px-6 py-5 space-y-1">
+        {isLanding ? (
+          <>
+            <a href="#features" onClick={() => setMobileOpen(false)} className="block py-3 px-4 text-base text-white/60 hover:text-white rounded-lg hover:bg-white/[0.04]">Features</a>
+            <a href="#contact" onClick={() => setMobileOpen(false)} className="block py-3 px-4 text-base text-white/60 hover:text-white rounded-lg hover:bg-white/[0.04]">Contact</a>
+            <Link to="/demo" onClick={() => setMobileOpen(false)}><button className="btn-ghost w-full mt-3 py-3 !border-white/20">Get Started</button></Link>
+          </>
+        ) : (
+          <>
+            <Link to="/demo" onClick={() => setMobileOpen(false)} className="block py-3 px-4 text-base text-white/60 hover:text-white rounded-lg hover:bg-white/[0.04]">My Feed</Link>
+            <Link to="/demo/anchor" onClick={() => setMobileOpen(false)} className="block py-3 px-4 text-base text-white/60 hover:text-white rounded-lg hover:bg-white/[0.04]">Explore</Link>
+          </>
+        )}
+      </div>
     </nav>
   );
 };

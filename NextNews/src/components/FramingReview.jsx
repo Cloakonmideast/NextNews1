@@ -49,24 +49,24 @@ function ReviewResult({ review }) {
   );
 }
 
-ReviewResult.propTypes = {
-  review: PropTypes.shape({
-    status: PropTypes.string.isRequired,
-    body_is_excerpt: PropTypes.bool,
-    partial: PropTypes.bool,
-    findings: PropTypes.arrayOf(PropTypes.shape({
-      type: PropTypes.string.isRequired,
-      explanation: PropTypes.string.isRequired,
-      evidence: PropTypes.arrayOf(PropTypes.shape({
-        location: PropTypes.string.isRequired,
-        quote: PropTypes.string.isRequired,
-      })).isRequired,
-    })),
-  }).isRequired,
-};
+const reviewType = PropTypes.shape({
+  status: PropTypes.string.isRequired,
+  body_is_excerpt: PropTypes.bool,
+  partial: PropTypes.bool,
+  findings: PropTypes.arrayOf(PropTypes.shape({
+    type: PropTypes.string.isRequired,
+    explanation: PropTypes.string.isRequired,
+    evidence: PropTypes.arrayOf(PropTypes.shape({
+      location: PropTypes.string.isRequired,
+      quote: PropTypes.string.isRequired,
+    })).isRequired,
+  })),
+});
 
-export default function FramingReview({ articles, batch = false }) {
-  const [reviews, setReviews] = useState([]);
+ReviewResult.propTypes = { review: reviewType.isRequired };
+
+export default function FramingReview({ articles, batch = false, initialReviews = [], onReviewsChange }) {
+  const [reviews, setReviews] = useState(initialReviews);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -83,6 +83,7 @@ export default function FramingReview({ articles, batch = false }) {
         throw new Error("Could not complete framing analysis.");
       }
       setReviews(data.reviews);
+      onReviewsChange?.(data.reviews);
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -136,4 +137,6 @@ FramingReview.propTypes = {
     link: PropTypes.string.isRequired,
   })).isRequired,
   batch: PropTypes.bool,
+  initialReviews: PropTypes.arrayOf(reviewType.isRequired),
+  onReviewsChange: PropTypes.func,
 };
