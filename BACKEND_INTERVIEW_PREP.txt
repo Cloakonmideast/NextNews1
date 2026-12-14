@@ -1,0 +1,452 @@
+================================================================================
+  NEXTNEWS BACKEND -- INTERVIEW PREPARATION GUIDE
+================================================================================
+  Flask / Python backend for the NextNews AI news platform.
+  Use this to answer any backend, API, or AI-pipeline question confidently.
+================================================================================
+
+
+================================================================================
+  SECTION 1: ELEVATOR PITCH
+================================================================================
+
+"So I built the backend in Python using Flask. It's basically a pipeline that
+connects four services -- SerpAPI fetches live news from Google, BeautifulSoup
+scrapes the full article content, Gemini summarizes everything, and ElevenLabs
+converts the summary into speech.
+
+When a user searches for a topic, my server grabs the top 5 articles, scrapes
+the text from each one, then sends all of it to Gemini in a single API call --
+I batch all 5 into one prompt so I only make one request instead of five.
+Gemini returns a JSON array of anchor-style summaries, I write that to a text
+file, pass it to ElevenLabs to generate an mp3, and send the audio URL back
+to the frontend where the avatar plays it.
+
+There's also a chat endpoint where users can ask questions about the articles
+-- I just pass their question plus the scraped content as context to Gemini.
+
+One thing I added for efficiency is caching the trending news results in memory
+for one hour, so the landing page doesn't hit SerpAPI on every load."
+
+
+
+
+================================================================================
+  SECTION 2: TECH STACK
+================================================================================
+
+  Language    : Python 3.8+
+  Web Server  : Flask (synchronous, single-process)
+  CORS        : flask-cors (CORS(app) -- wildcard allow for local dev)
+  News Search : SerpAPI  (google-search-results package, google_news engine)
+  Scraping    : requests + BeautifulSoup4 (html.parser)
+  AI / LLM    : Google Gemini 2.5 Flash  (google-generativeai SDK, genai)
+  TTS         : ElevenLabs SDK  (eleven_multilingual_v2 model, Bella voice)
+  Env Vars    : python-dotenv  (.env file loaded at startup)
+  Caching     : In-memory Python dict  (_trending_cache, 3600s TTL)
+  Audio serve : Flask static file route  (/static/<filename>)
+
+  API Keys needed (set in backend/.env):
+    GEMINI_API_KEY    -- Google AI Studio
+    SERPAPI_API_KEY   -- SerpAPI account
+    ELEVEN_API_KEY    -- ElevenLabs account
+
+
+================================================================================
+  SECTION 3: ARCHITECTURE -- THE FULL PIPELINE
+================================================================================
+
+  Step 0 -- App startup
+  ----------------------
+  app = Flask(__name__)
+  CORS(app)
+  genai.configure(api_key=GENAI_API_KEY)
+  --> One Gemini client shared for all requests (module-level)
+
+  Step 1 -- POST /scrape  (triggered by user clicking Search)
+  -----------------------------------------------------------
+  Frontend sends: { q: "stock market", language: "hindi" }
+
+  a. Language mapped to BCP-47 "hl" code:
+       LANG_MAP["hindi"] --> "hi"
+
+  b. SerpAPI call:
+       GoogleSearch({ engine:"google_news", q:q, hl:"hi", api_key:... })
+       Returns up to 20 news_results (title, link, thumbnail, source)
+       --> saved to news_results.json
+
+  c. Top 5 titles + links extracted --> saved to output.json
+
+  d. Each link scraped with requests.get():
+       BeautifulSoup strips <script> and <style> tags
+       .get_text(separator=' ', strip=True) --> collapse whitespace
+       Truncate to 5,000 chars per article
+       --> saved to scraped_page_data.json
+
+  e. Return { message: "Scrape + extract complete", count: 5 }
+
+  Step 2 -- POST /summarize_news  (frontend calls next)
+  -----------------------------------------------------
+  Frontend sends: { language: "hindi" }
+
+  a. Read scraped_page_data.json (all article content)
+
+  b. Build ONE Gemini prompt with ALL articles:
+       lang_instruction = "Respond entirely in Hindi. "
+       articles_block = "ARTICLE 1:\nTitle: ...\nContent: ...\n\nARTICLE 2:..."
+       prompt asks for JSON array: [{"id":0,"summary":"..."},...]
+
+  c. ONE genai.GenerativeModel("gemini-2.5-flash").generate_content(prompt)
+
+  d. Strip markdown fences, parse JSON:
+       clean = resp.text.replace("```json","").replace("```","").strip()
+       parsed = json.loads(clean)
+
+  e. Write all summaries to news_summary.txt (plain text, one per paragraph)
+
+  f. Return { message, summaries: [{title, summary, source}] }
+
+  Step 3 -- GET /generate_voice  (user clicks "Generate Audio")
+  -------------------------------------------------------------
+  a. Read news_summary.txt (max 4,500 chars to stay under ElevenLabs limit)
+
+  b. ElevenLabs call:
+       client = ElevenLabs(api_key=ELEVEN_API_KEY)
+       audio_generator = client.text_to_speech.convert(
+           text=text[:4500],
+           voice_id="EXAVITQu4vr4xnSDxMaL",   # Bella
+           model_id="eleven_multilingual_v2",
+           output_format="mp3_44100_128",
+       )
+       -- returns a generator; write each chunk to static/output.mp3
+
+  c. Return { message, audio_url: "/static/output.mp3" }
+
+  Step 4 -- POST /ask_question  (chat on AnchorPage)
+  --------------------------------------------------
+  Frontend sends: { question: "Who is the PM?", language: "english" }
+
+  a. Read scraped_page_data.json as context
+  b. Build Gemini prompt:
+       "Based on the following news articles: {context}
+        Please answer: {question}
+        Respond as a news anchor. Start directly with the answer."
+  c. genai.GenerativeModel("gemini-2.5-flash").generate_content(prompt)
+  d. Return { question, answer }
+
+  TRENDING (GET /extract_top_trending_news?language=hindi)
+  --------------------------------------------------------
+  a. Check _trending_cache[language] -- if fresh (< 3600s old), return cached
+  b. SerpAPI search with q="latest", hl="hi"
+  c. Take top 15 results, extract title/link/thumbnail/source
+  d. Save to top_trending_news.json + store in _trending_cache with timestamp
+  e. Return list
+
+
+================================================================================
+  SECTION 4: ALL API ENDPOINTS
+================================================================================
+
+  METHOD  PATH                           DESCRIPTION
+  ------  ----                           -----------
+  GET     /                              Health check -- returns {"message":"..."}
+  POST    /scrape                        Full pipeline: search + scrape 5 articles
+  GET     /extract_titles                Read news_results.json, return top 5 titles
+  GET     /extract_content               Scrape URLs from output.json
+  POST    /summarize_news                Gemini batch summary of scraped articles
+  POST    /ask_question                  Gemini Q&A against article context
+  GET     /generate_voice                ElevenLabs TTS from news_summary.txt
+  GET     /static/<filename>             Serve static files (audio mp3)
+  POST    /extract_news_thumbnails       SerpAPI "trending" -- top 5 with thumbnails
+  GET     /extract_top_trending_news     SerpAPI "latest" -- top 15, cached 1 hour
+
+  Request/Response shapes:
+
+  POST /scrape
+    Request:  { "q": "topic", "language": "hindi" }
+    Response: { "message": "...", "count": 5 }
+
+  POST /summarize_news
+    Request:  { "language": "hindi" }
+    Response: { "message": "...", "summaries": [{ "title", "summary", "source" }] }
+
+  GET /generate_voice
+    Response: { "message": "...", "audio_url": "/static/output.mp3" }
+
+  POST /ask_question
+    Request:  { "question": "...", "language": "english" }
+    Response: { "question": "...", "answer": "..." }
+
+  GET /extract_top_trending_news?language=hindi
+    Response: [{ "title", "link", "thumbnail", "source" }]
+
+
+================================================================================
+  SECTION 5: KEY DESIGN DECISIONS
+================================================================================
+
+  Q: "Why batch all articles into one Gemini call?"
+  A: Cost and latency. Each API call has network + model warm-up overhead.
+     Five separate calls would multiply that by 5x and use 5x the prompt
+     overhead (system instructions sent each time). One batched prompt with
+     all articles returns a JSON array covering all 5 summaries in a single
+     round-trip. The tradeoff is a more complex prompt, but Gemini 2.5 Flash
+     handles structured JSON output reliably with proper instructions.
+
+  ---------------------------------------------------------------------------
+
+  Q: "Why Python dict for caching instead of Redis?"
+  A: The app runs as a single process and the cached data (trending headlines)
+     is non-critical and short-lived. An in-memory dict with a timestamp check
+     is zero-dependency and zero-latency. Redis would be the right choice if:
+     - The app ran as multiple worker processes (each would have its own dict)
+     - Cache needed to survive restarts
+     - TTL management needed to be automatic
+     For this use case, the dict is the right trade-off.
+
+  ---------------------------------------------------------------------------
+
+  Q: "Why write to JSON files on disk instead of keeping data in memory?"
+  A: Intermediate JSON files (news_results.json, scraped_page_data.json, etc.)
+     act as a debugging paper trail -- you can inspect exactly what SerpAPI
+     returned and what BeautifulSoup extracted if something goes wrong.
+     They also decouple the pipeline steps: /scrape and /summarize_news are
+     separate endpoints, so the frontend can call them independently. The
+     tradeoff is that the server is stateful (file-based), which breaks in a
+     multi-user scenario -- that's a known limitation for this prototype.
+
+  ---------------------------------------------------------------------------
+
+  Q: "How does multilingual support work end-to-end?"
+  A: Three coordinated parts:
+     1. SerpAPI "hl" param controls which language's Google News is searched.
+        "hl": "hi" returns Hindi-language news sources.
+     2. Gemini prompt prefix "Respond entirely in Hindi." forces AI output
+        in that language, regardless of input article language.
+     3. ElevenLabs eleven_multilingual_v2 model natively handles the TTS
+        for the target language -- no additional configuration needed.
+
+  ---------------------------------------------------------------------------
+
+  Q: "How do you handle scraping failures?"
+  A: Each article URL is scraped inside its own try/except block with a
+     continue on failure. This means:
+     - One failed article doesn't abort the whole pipeline
+     - Paywalled or bot-blocking sites are silently skipped
+     - The Gemini step only sees whichever articles succeeded
+     - If ALL articles fail, we return HTTP 500 with a clear message
+     A 10-second timeout on requests.get() prevents hanging on slow sites.
+
+  ---------------------------------------------------------------------------
+
+  Q: "How do you handle ElevenLabs errors gracefully?"
+  A: The except block in generate_voice() inspects the error body for known
+     substrings and maps them to friendly messages:
+     - "401" / "unusual_activity" -> "Your free-tier key has been flagged..."
+     - "quota_exceeded" / "limit" -> "Quota exceeded..."
+     - "404" / "not_found" -> "Voice ID not found..."
+     This prevents raw Python exceptions from reaching the frontend.
+     The frontend displays the error string in a red warning box.
+
+  ---------------------------------------------------------------------------
+
+  Q: "How does the Gemini prompt get reliable JSON back?"
+  A: Three prompt engineering techniques:
+     1. "Return ONLY a JSON array ... No markdown, no backticks."
+     2. Exact schema: each object must have "id" (int) and "summary" (string)
+     3. A concrete example in the prompt: [{"id": 0, "summary": "..."}]
+     Then defensively strip code fences before parsing:
+       clean = resp.text.replace("```json","").replace("```","").strip()
+       parsed = json.loads(clean)
+
+  ---------------------------------------------------------------------------
+
+  Q: "Why Flask and not FastAPI?"
+  A: Flask is simpler for a small, well-defined API with ~6 endpoints.
+     Our bottleneck is external API latency (SerpAPI, Gemini, ElevenLabs),
+     not concurrency or CPU -- so Flask's synchronous model is fine.
+     If this scaled to concurrent users, FastAPI with async httpx would be
+     the right upgrade path: parallel scraping + parallel Gemini calls.
+
+  ---------------------------------------------------------------------------
+
+  Q: "What is CORS and why do you need flask-cors here?"
+  A: CORS (Cross-Origin Resource Sharing) is a browser security policy that
+     blocks JavaScript on one origin (localhost:5173) from fetching data from
+     a different origin (localhost:5000) unless the server explicitly permits it.
+     flask-cors adds "Access-Control-Allow-Origin: *" to every response header.
+     Without it, every fetch() call from the React frontend would fail with a
+     CORS error in the browser console, even though both are on localhost.
+
+
+================================================================================
+  SECTION 6: CODE SNIPPETS YOU SHOULD BE ABLE TO EXPLAIN
+================================================================================
+
+  -- Language mapping --
+  LANG_MAP = {
+      "english": "en", "hindi": "hi", "tamil": "ta", "telugu": "te",
+      "kannada": "kn", "malayalam": "ml", "bengali": "bn", "marathi": "mr",
+      "punjabi": "pa", "gujarati": "gu", "odia": "or", "urdu": "ur",
+  }
+  hl = LANG_MAP.get(language, "en")   # fallback to English
+
+  -- SerpAPI call --
+  params = {"engine": "google_news", "q": q, "hl": hl, "api_key": SERPAPI_API_KEY}
+  results = GoogleSearch(params).get_dict()
+  news_results = results.get("news_results", [])
+
+  -- BeautifulSoup scrape --
+  soup = BeautifulSoup(response.content, "html.parser")
+  for tag in soup(["script", "style"]):
+      tag.decompose()
+  text = " ".join(soup.get_text(separator=" ", strip=True).split())
+  content = text[:5000]
+
+  -- Gemini batch call --
+  model = genai.GenerativeModel("gemini-2.5-flash")
+  resp = model.generate_content(summary_prompt)
+  clean = resp.text.replace("```json", "").replace("```", "").strip()
+  parsed = json.loads(clean)
+
+  -- ElevenLabs TTS --
+  client = ElevenLabs(api_key=ELEVEN_API_KEY)
+  audio_generator = client.text_to_speech.convert(
+      text=text[:4500],
+      voice_id="EXAVITQu4vr4xnSDxMaL",
+      model_id="eleven_multilingual_v2",
+      output_format="mp3_44100_128",
+  )
+  with open("static/output.mp3", "wb") as f:
+      for chunk in audio_generator:
+          f.write(chunk)
+
+  -- In-memory cache check --
+  cached = _trending_cache.get(language)
+  if cached:
+      cache_time, cache_result = cached
+      if time.time() - cache_time < TRENDING_CACHE_TTL:  # 3600s
+          return jsonify(cache_result), 200
+  _trending_cache[language] = (time.time(), result)
+
+
+================================================================================
+  SECTION 7: NUMBERS TO REMEMBER
+================================================================================
+
+  5           Articles fetched and summarized per search
+  5,000       Max chars scraped per article (Gemini token budget guard)
+  1           Gemini API call for ALL 5 summaries (batch strategy)
+  4,500       Max chars sent to ElevenLabs (free tier ~5,000 limit)
+  3,600       Trending cache TTL in seconds (1 hour)
+  15          Trending articles returned by /extract_top_trending_news
+  10          requests.get() timeout in seconds (prevents hanging)
+  1,500       Max chars per article sent inside the Gemini summary prompt
+  12          Languages supported
+  5000        Flask default port (localhost:5000)
+  gemini-2.5-flash          Model used for summarization and Q&A
+  eleven_multilingual_v2    ElevenLabs TTS model
+  EXAVITQu4vr4xnSDxMaL     ElevenLabs Voice ID (Bella, female)
+  mp3_44100_128             Audio format: 44.1kHz stereo, 128kbps
+
+
+================================================================================
+  SECTION 8: CHALLENGES & SOLUTIONS
+================================================================================
+
+  CHALLENGE 1 -- Gemini returning invalid JSON
+  --------------------------------------------
+  Problem: LLMs sometimes wrap JSON in ```json ... ``` markdown fences or
+  add commentary before the array, causing json.loads() to raise an exception.
+  Solution:
+    clean = resp.text.replace("```json", "").replace("```", "").strip()
+    parsed = json.loads(clean)
+  Prevention: prompt says "No markdown, no backticks" + provides exact example.
+
+  CHALLENGE 2 -- ElevenLabs errors were unreadable to users
+  ----------------------------------------------------------
+  Problem: ElevenLabs raises raw HTTP exceptions with body dicts. A direct
+  str(e) exposed internal API error codes to the user with no guidance.
+  Solution: Inspect e.body for known keywords and return a mapped friendly
+  string. Example: "unusual_activity" -> "Your free-tier key has been flagged.
+  Please log into elevenlabs.io and check your account status."
+
+  CHALLENGE 3 -- Some article URLs can't be scraped
+  --------------------------------------------------
+  Problem: Paywalled sites, bot-blockers, and slow servers cause requests.get()
+  to fail or return useless content.
+  Solution: Per-article try/except with continue -- failed articles are skipped
+  silently. A realistic User-Agent header reduces bot-detection blocks.
+  Timeout=10 prevents indefinite hanging on slow servers.
+
+  CHALLENGE 4 -- Trending news burning API quota on every page load
+  ----------------------------------------------------------------
+  Problem: /extract_top_trending_news is called every time the landing page
+  loads. Each call costs a SerpAPI credit.
+  Solution: _trending_cache dict keyed by language stores (timestamp, result).
+  If cache age < 3600s, return cached result instantly -- no SerpAPI call made.
+
+  CHALLENGE 5 -- Audio cache in the browser plays old mp3
+  -------------------------------------------------------
+  Problem: static/output.mp3 is always the same URL. After regeneration,
+  the browser serves the cached old version.
+  Solution: Frontend appends ?t=Date.now() to the audio URL, forcing a fresh
+  fetch. (This is a frontend fix, but you designed the backend to support it
+  by always overwriting the same file at a predictable URL.)
+
+
+================================================================================
+  SECTION 9: FUTURE IMPROVEMENTS
+================================================================================
+
+  1. FastAPI + async httpx -- Parallel article scraping and parallel Gemini
+     calls instead of sequential processing. Would cut pipeline time by ~3-4x.
+
+  2. Proper database -- SQLite or PostgreSQL to store searches, articles, and
+     summaries per user so history persists across sessions.
+
+  3. Redis for caching -- Replace the in-memory dict with Redis so cache
+     survives restarts and works across multiple worker processes.
+
+  4. Streaming Gemini -- Use generate_content() streaming mode to send summaries
+     to the frontend word-by-word instead of waiting for the full response.
+
+  5. Rate limiting -- flask-limiter to cap requests per IP on /scrape and
+     /generate_voice so bots can't drain API quota.
+
+  6. Docker -- Containerize the Flask app with its Python dependencies so it
+     runs identically on any machine without manual setup.
+
+  7. Better scraping -- Use newspaper3k or playwright for JS-rendered pages
+     that BeautifulSoup can't read (single-page news sites).
+
+
+================================================================================
+  SECTION 10: GLOSSARY
+================================================================================
+
+  Flask         -- Lightweight Python web framework; routes + request/response
+  CORS          -- Cross-Origin Resource Sharing; browser security for cross-origin APIs
+  SerpAPI       -- Paid service wrapping Google Search/News results as clean JSON
+  BeautifulSoup -- Python library to parse HTML and extract visible text
+  LLM           -- Large Language Model; Gemini 2.5 Flash generates summaries
+  TTS           -- Text-to-Speech; ElevenLabs converts text to mp3 audio
+  hl            -- "Host Language" code passed to Google search (BCP-47: "hi","ta")
+  genai         -- google.generativeai Python SDK for calling Gemini
+  GenerativeModel("gemini-2.5-flash") -- Gemini model object used for all AI calls
+  generate_content(prompt) -- sends prompt to Gemini, returns response object
+  resp.text     -- the raw string response from Gemini
+  eleven_multilingual_v2 -- ElevenLabs model supporting 28+ languages natively
+  audio_generator -- generator returned by ElevenLabs; yields mp3 byte chunks
+  LANG_MAP      -- dict mapping language name ("hindi") to BCP-47 code ("hi")
+  _trending_cache -- module-level dict storing (timestamp, result) per language
+  TRENDING_CACHE_TTL -- 3600 seconds (1 hour) cache lifetime
+  dotenv        -- loads KEY=value pairs from .env file into os.getenv()
+  jsonify()     -- Flask helper that converts a Python dict to a JSON HTTP response
+  request.get_json() -- Flask helper to parse incoming JSON request body
+
+
+================================================================================
+  END OF NEXTNEWS BACKEND INTERVIEW PREP
+  Flask + Gemini + ElevenLabs + SerpAPI -- know these four and you're set.
+================================================================================

@@ -178,7 +178,7 @@ const AnchorPage = () => {
                 <div className="bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 px-4 py-3 rounded-lg text-sm flex-1">
                   ✓ Audio ready — click <strong>Play News</strong> on the anchor above.
                 </div>
-                <a href={currentAudio} download="news-summary.mp3" className="read-summary text-sm whitespace-nowrap">⬇ Download</a>
+                <a href={`${currentAudio}?download=1`} className="read-summary text-sm whitespace-nowrap">⬇ Download</a>
               </div>
             ) : !loadingAudio && (
               <p className="text-white/45 text-sm">

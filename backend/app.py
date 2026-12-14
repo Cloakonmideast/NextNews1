@@ -282,7 +282,11 @@ def recording(audio_id):
         row = db.execute("SELECT audio FROM recordings WHERE id = ?", (audio_id,)).fetchone()
     if not row:
         abort(404, description="Recording could not be found.")
-    return send_file(io.BytesIO(row["audio"]), mimetype="audio/mpeg", download_name="nextnews.mp3")
+    return send_file(
+        io.BytesIO(row["audio"]), mimetype="audio/mpeg",
+        as_attachment=request.args.get("download") == "1",
+        download_name="news-summary.mp3",
+    )
 
 
 @api.post("/extract_news_thumbnails")
