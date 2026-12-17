@@ -22,13 +22,16 @@ def model_client():
     )
 
 
+def model_name():
+    return os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+
+
 def generate_text(prompt, *, json_output=False):
     try:
         response = model_client().models.generate_content(
-            model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+            model=model_name(),
             contents=prompt,
             config=types.GenerateContentConfig(
-                temperature=0,
                 response_mime_type="application/json" if json_output else None,
             ),
         )

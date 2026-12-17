@@ -128,7 +128,12 @@ def scrape_news():
     with ThreadPoolExecutor(max_workers=len(items)) as executor:
         extracted = list(executor.map(load_article, items))
     articles = [
-        {**item, "content": article["body"]}
+        {
+            **item,
+            "content": article["body"],
+            "framing_headline": article["headline"],
+            "framing_body_is_excerpt": article["body_is_excerpt"],
+        }
         for item, article in zip(items, extracted)
         if article
     ]
@@ -152,7 +157,8 @@ def extract_titles():
 @api.get("/extract_content")
 def extract_content():
     articles = json.loads(get_search(request.args.get("search_id"))["articles"])
-    return jsonify(message="Content extracted", count=len(articles), articles=articles)
+    content = [{key: value for key, value in article.items() if not key.startswith("framing_")} for article in articles]
+    return jsonify(message="Content extracted", count=len(content), articles=content)
 
 
 @api.get("/articles/<article_id>")
@@ -203,10 +209,10 @@ def summarize_news():
     except (AttributeError, KeyError, TypeError, ValueError):
         logger.exception("Invalid model summary")
         abort(502, description="Gemini did not return a complete summary. Try again.")
-    result = [
-        {**{key: value for key, value in item.items() if key != "content"}, "summary": summaries[index]}
-        for index, item in enumerate(articles)
-    ]
+    result = []
+    for index, item in enumerate(articles):
+        metadata = {key: value for key, value in item.items() if key != "content" and not key.startswith("framing_")}
+        result.append({**metadata, "summary": summaries[index]})
     with database() as db:
         db.execute("INSERT OR IGNORE INTO summaries VALUES (?, ?, ?)", (search["id"], language, json.dumps(result)))
     return jsonify(summaries=result)

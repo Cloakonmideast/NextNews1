@@ -4,6 +4,7 @@ import { Search, Globe, Loader2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useLanguage } from "../useLanguage";
 import FramingReview from "../components/FramingReview";
+import PrepareFeedReviews from "../components/PrepareFeedReviews";
 import { apiRequest, rememberSearch } from "../api";
 import { getSavedSearchResults, saveBatchReviews, saveSearchResults } from "../searchResults";
 
@@ -173,6 +174,9 @@ const Homepage = () => {
           {/* Feed Grid (Left side) */}
           <div className="flex-1 min-w-0">
             {trendingError && <p role="status" className="mb-4 text-red-300">{trendingError}</p>}
+            {!loadingTrending && featuredNews.length > 0 && (
+              <PrepareFeedReviews key={featuredNews.map(({ id }) => id).join(":")} articles={featuredNews} />
+            )}
             {loadingTrending ? (
               <div className="card flex items-center justify-center gap-3 py-28 text-white/30 text-base">
                 <Loader2 className="w-5 h-5 animate-spin" /> Loading Feed...

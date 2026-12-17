@@ -20,3 +20,15 @@ export async function apiRequest(path, { body, signal } = {}) {
 
 export const searchId = () => sessionStorage.getItem("nextnews-search");
 export const rememberSearch = (id) => sessionStorage.setItem("nextnews-search", id);
+
+export async function requestFramingReviews(articles, { feed = false, signal } = {}) {
+  const { reviews } = await apiRequest(feed ? "/analyze_feed_framing" : "/analyze_framing", {
+    body: {
+      articles: articles.map(({ title, link }) => ({ title: title || "", link })),
+      search_id: searchId(),
+    },
+    signal,
+  });
+  if (!Array.isArray(reviews)) throw new Error("Could not complete framing analysis.");
+  return reviews;
+}

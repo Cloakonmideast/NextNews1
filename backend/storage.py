@@ -24,6 +24,12 @@ def database():
                 language TEXT NOT NULL, data TEXT NOT NULL,
                 PRIMARY KEY (search_id, language)
             );
+            CREATE TABLE IF NOT EXISTS framing_sources (
+                link TEXT PRIMARY KEY, article TEXT NOT NULL, expires_at INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS framing_reviews (
+                key TEXT PRIMARY KEY, review TEXT NOT NULL, expires_at INTEGER NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS recordings (
                 id TEXT PRIMARY KEY, audio BLOB NOT NULL
             );
