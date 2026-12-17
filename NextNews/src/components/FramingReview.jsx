@@ -1,6 +1,6 @@
 import { useState } from "react";
 import PropTypes from "prop-types";
-import { apiRequest } from "../api";
+import { requestFramingReviews } from "../api";
 
 const labels = {
   loaded_language: "Loaded language",
@@ -9,7 +9,7 @@ const labels = {
 };
 
 const statusMessages = {
-  insufficient_text: "Insufficient article text. The publisher may restrict access.",
+  insufficient_text: "NextNews couldn't retrieve enough readable text to review this article.",
   unavailable: "Analysis unavailable. Try again later.",
   rate_limited: "Gemini’s quota limit was reached. Try again when your quota is available.",
 };
@@ -74,16 +74,9 @@ export default function FramingReview({ articles, batch = false, initialReviews 
     setLoading(true);
     setError("");
     try {
-      const data = await apiRequest("/analyze_framing", {
-        body: {
-          articles: articles.map(({ title, link }) => ({ title: title || "", link })),
-        },
-      });
-      if (!Array.isArray(data.reviews)) {
-        throw new Error("Could not complete framing analysis.");
-      }
-      setReviews(data.reviews);
-      onReviewsChange?.(data.reviews);
+      const nextReviews = await requestFramingReviews(articles);
+      setReviews(nextReviews);
+      onReviewsChange?.(nextReviews);
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -91,9 +84,7 @@ export default function FramingReview({ articles, batch = false, initialReviews 
     }
   }
 
-  const canReview = reviews.length === 0 || reviews.some(
-    ({ status }) => status === "unavailable" || status === "rate_limited",
-  );
+  const canReview = reviews.length === 0 || reviews.some(({ status }) => status !== "reviewed");
   const buttonLabel = batch
     ? `Review ${articles.length} search result${articles.length === 1 ? "" : "s"}`
     : "Review article";

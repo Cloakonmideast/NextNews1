@@ -33,7 +33,9 @@ The backend saves search sessions, articles, summaries, audio and contact submis
 
 ## Framing analysis
 
-Open an article and select **Review article**, or review up to five search results in a batch. NextNews checks for loaded language, headline–body mismatch and unclear attribution. Each finding includes an excerpt verified against the extracted article text. The model runs only on request, with one call for the uncached articles in a batch.
+On the news home page, select **Prepare reviews for all stories** to send all displayed stories with readable text that still need a review in one Gemini request. Open any story and select **Review article** to see its result. You can also review up to five search results together.
+
+NextNews checks for loaded language, headline–body mismatch and unclear attribution. It saves extracted article text and verified reviews in SQLite for 24 hours. It retrieves the saved article text before contacting the publisher again and reuses a matching review without calling Gemini. Each finding includes an excerpt verified against the retrieved text.
 
 ## Checks
 

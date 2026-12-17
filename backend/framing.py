@@ -1,22 +1,25 @@
 import ipaddress
 import json
 import socket
-from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from threading import Lock
+from time import time
 from urllib.parse import urljoin, urlsplit
 
 import urllib3
 from bs4 import BeautifulSoup
 from flask import Blueprint, current_app, jsonify, request
-from model import ModelQuotaExceeded
+from model import ModelQuotaExceeded, model_name
+from storage import database
 
 
 MAX_ARTICLES = 5
+MAX_FEED_ARTICLES = 12
+MIN_BODY_CHARS = 350
 MAX_BODY_CHARS = 12000
 MAX_HTML_BYTES = 2_000_000
-MAX_CACHED_REVIEWS = 128
+CACHE_SECONDS = 24 * 60 * 60
 FINDING_TYPES = {"loaded_language", "headline_body_mismatch", "unclear_attribution"}
 
 RUBRIC = """Review each news article independently for potentially misleading framing.
@@ -108,7 +111,7 @@ def extract_article(html, fallback_headline):
     headline = soup.select_one("article h1, main h1") or soup.find("h1")
     headline = headline.get_text(" ", strip=True) if headline else fallback_headline
     body = ""
-    for selector in ("[itemprop~='articleBody']", "article", "main, [role='main']"):
+    for selector in ("[itemprop~='articleBody']", ".FITT_Article_main__body", "article", "main, [role='main']"):
         containers = soup.select(selector)
         if containers:
             bodies = [
@@ -119,8 +122,9 @@ def extract_article(html, fallback_headline):
                 for container in containers
             ]
             body = max(bodies, key=len)
-            break
-    if not headline or len(body) < 350:
+            if len(body) >= MIN_BODY_CHARS:
+                break
+    if not headline or len(body) < MIN_BODY_CHARS:
         raise ArticleUnavailable
     return {
         "headline": " ".join(headline.split())[:500],
@@ -134,6 +138,53 @@ def load_article(article):
         return extract_article(fetch_article_html(article["link"]), article["title"])
     except (ArticleUnavailable, OSError, ValueError, urllib3.exceptions.HTTPError):
         return None
+
+
+def saved_search_articles(search_id):
+    if not isinstance(search_id, str) or len(search_id) != 32:
+        return {}
+    with database() as db:
+        row = db.execute("SELECT articles FROM searches WHERE id = ?", (search_id,)).fetchone()
+    if row is None:
+        return {}
+    return {
+        item["link"]: {
+            "headline": item.get("framing_headline", item["title"]),
+            "body": item["content"],
+            "body_is_excerpt": item.get("framing_body_is_excerpt", len(item["content"]) >= MAX_BODY_CHARS),
+        }
+        for item in json.loads(row["articles"])
+        if len(item["content"]) >= MIN_BODY_CHARS
+    }
+
+
+def retrieve_articles(articles, search_id):
+    by_link = {article["link"]: article for article in articles}
+    saved = saved_search_articles(search_id)
+    with database() as db:
+        for link in by_link:
+            row = db.execute(
+                "SELECT article FROM framing_sources WHERE link = ? AND expires_at > ?", (link, time()),
+            ).fetchone()
+            if row is not None:
+                saved[link] = json.loads(row["article"])
+
+    missing = [link for link in by_link if link not in saved]
+    if missing:
+        with ThreadPoolExecutor(max_workers=min(len(missing), MAX_ARTICLES)) as executor:
+            fetched = list(executor.map(load_article, (by_link[link] for link in missing)))
+        new_sources = {link: article for link, article in zip(missing, fetched) if article is not None}
+        if new_sources:
+            now = time()
+            with database() as db:
+                db.execute("DELETE FROM framing_sources WHERE expires_at <= ?", (now,))
+                db.executemany(
+                    """INSERT INTO framing_sources VALUES (?, ?, ?)
+                       ON CONFLICT(link) DO NOTHING""",
+                    ((link, json.dumps(article), now + CACHE_SECONDS) for link, article in new_sources.items()),
+                )
+            saved.update(new_sources)
+    return [saved.get(article["link"]) for article in articles]
 
 
 def validated_findings(findings, article):
@@ -182,15 +233,21 @@ def validated_findings(findings, article):
 
 def create_framing_blueprint(generate_text):
     blueprint = Blueprint("framing", __name__)
-    cache = OrderedDict()
-    cache_lock = Lock()
+    model_lock = Lock()
 
     @blueprint.post("/analyze_framing")
     def analyze_framing():
+        return analyze(MAX_ARTICLES)
+
+    @blueprint.post("/analyze_feed_framing")
+    def analyze_feed_framing():
+        return analyze(MAX_FEED_ARTICLES)
+
+    def analyze(limit):
         payload = request.get_json(silent=True)
         articles = payload.get("articles") if isinstance(payload, dict) else None
-        if not isinstance(articles, list) or not 1 <= len(articles) <= MAX_ARTICLES:
-            return jsonify(error=f"Choose between 1 and {MAX_ARTICLES} articles."), 400
+        if not isinstance(articles, list) or not 1 <= len(articles) <= limit:
+            return jsonify(error=f"Choose between 1 and {limit} articles."), 400
         if any(
             not isinstance(article, dict)
             or not isinstance(article.get("link"), str)
@@ -201,26 +258,38 @@ def create_framing_blueprint(generate_text):
         ):
             return jsonify(error="Each article needs a valid link and title."), 400
 
-        with ThreadPoolExecutor(max_workers=len(articles)) as executor:
-            loaded = list(executor.map(load_article, articles))
+        loaded = retrieve_articles(articles, payload.get("search_id"))
+        with model_lock:
+            return jsonify(reviews=review_articles(loaded))
+
+    def review_articles(loaded):
         reviews = [
             {"id": index, "status": "unavailable" if article else "insufficient_text"}
             for index, article in enumerate(loaded)
         ]
+        groups = {}
+        model = model_name()
+        for index, article in enumerate(loaded):
+            if article is None:
+                continue
+            key = sha256(json.dumps([model, RUBRIC, article], ensure_ascii=False).encode("utf-8")).hexdigest()
+            groups.setdefault(key, []).append(index)
         pending = {}
-        with cache_lock:
-            for index, article in enumerate(loaded):
-                if article is None:
-                    continue
-                key = sha256(json.dumps(article, ensure_ascii=False).encode("utf-8")).digest()
-                if key in cache:
-                    cache.move_to_end(key)
-                    reviews[index].update(cache[key])
-                else:
-                    pending.setdefault(key, []).append(index)
+        if groups:
+            with database() as db:
+                for key, indexes in groups.items():
+                    row = db.execute(
+                        "SELECT review FROM framing_reviews WHERE key = ? AND expires_at > ?", (key, time()),
+                    ).fetchone()
+                    if row is None:
+                        pending[key] = indexes
+                    else:
+                        review = json.loads(row["review"])
+                        for index in indexes:
+                            reviews[index].update(review)
         inputs = [{"id": indexes[0], **loaded[indexes[0]]} for indexes in pending.values()]
         if not inputs:
-            return jsonify(reviews=reviews)
+            return reviews
 
         try:
             text = generate_text(
@@ -235,27 +304,32 @@ def create_framing_blueprint(generate_text):
             for indexes in pending.values():
                 for index in indexes:
                     reviews[index]["status"] = "rate_limited"
-            return jsonify(reviews=reviews)
+            return reviews
         except Exception:
             current_app.logger.exception("Article framing analysis failed")
-            return jsonify(reviews=reviews)
+            return reviews
 
         findings_by_id = {}
         for review in returned:
             if isinstance(review, dict) and type(review.get("id")) is int:
                 index = review["id"]
                 findings_by_id[index] = None if index in findings_by_id else review.get("findings")
+        completed = []
         for key, indexes in pending.items():
             first = indexes[0]
             review = validated_findings(findings_by_id.get(first), loaded[first])
             for index in indexes:
                 reviews[index].update(review)
-            if review["status"] == "reviewed" and not review["partial"]:
-                with cache_lock:
-                    cache[key] = review
-                    cache.move_to_end(key)
-                    if len(cache) > MAX_CACHED_REVIEWS:
-                        cache.popitem(last=False)
-        return jsonify(reviews=reviews)
+            if review["status"] == "reviewed":
+                completed.append((key, json.dumps(review), time() + CACHE_SECONDS))
+        if completed:
+            with database() as db:
+                db.execute("DELETE FROM framing_reviews WHERE expires_at <= ?", (time(),))
+                db.executemany(
+                    """INSERT INTO framing_reviews VALUES (?, ?, ?)
+                       ON CONFLICT(key) DO UPDATE SET review = excluded.review, expires_at = excluded.expires_at""",
+                    completed,
+                )
+        return reviews
 
     return blueprint

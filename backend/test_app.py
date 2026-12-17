@@ -16,7 +16,9 @@ class NewsWorkflowTest(unittest.TestCase):
         self.second = app.test_client()
         trending_cache.clear()
         self.addCleanup(trending_cache.clear)
-        self.enterContext(patch("app.load_article", return_value={"body": "The council voted on the proposal."}))
+        self.enterContext(patch("app.load_article", return_value={
+            "headline": "Council votes", "body": "The council voted on the proposal.", "body_is_excerpt": False,
+        }))
         self.enterContext(patch("app.GoogleSearch", side_effect=self.provider))
         self.generate = self.enterContext(patch("app.generate_text", side_effect=self.model))
 
