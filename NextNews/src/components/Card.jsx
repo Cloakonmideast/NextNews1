@@ -1,13 +1,21 @@
-import React from "react";
+import PropTypes from "prop-types";
 
 const Card = ({ icon, title, description }) => {
   return (
-    <div className="bg-white/5 hover:bg-white/10 backdrop-blur-2xl border border-white/30 shadow-lg p-6 rounded-2xl text-center transition-transform transform hover:scale-105 hover:border-white/50 hover:shadow-2xl">
-      <div className="text-5xl mb-4 text-blue-400">{icon}</div>
-      <h3 className="text-2xl font-bold text-white">{title}</h3>
-      <p className="text-white/70 mt-2 text-lg">{description}</p>
+    <div className="glass-card group rounded-2xl p-7 sm:p-8 text-center transition-all duration-300 hover:-translate-y-1 hover:shadow-lg hover:shadow-blue-500/5 cursor-default">
+      <div className="text-4xl mb-5 animate-float" style={{ animationDelay: `${Math.random() * 2}s` }}>
+        {icon}
+      </div>
+      <h3 className="text-base sm:text-lg font-semibold text-white mb-2.5">{title}</h3>
+      <p className="text-sm text-white/40 leading-relaxed">{description}</p>
     </div>
   );
+};
+
+Card.propTypes = {
+  icon: PropTypes.node,
+  title: PropTypes.node,
+  description: PropTypes.node,
 };
 
 export default Card;

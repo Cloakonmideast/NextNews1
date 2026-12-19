@@ -1,69 +1,80 @@
 // src/pages/Details.jsx
-import { useLocation, Link } from "react-router-dom";
-import React from "react";
-import { useLanguage } from "../LanguageContext";
+import { useEffect, useState } from "react";
+import { useLocation, useParams, Link } from "react-router-dom";
+import { ArrowLeft, ExternalLink } from "lucide-react";
+import { useLanguage } from "../useLanguage";
+import FramingReview from "../components/FramingReview";
+import { apiRequest } from "../api";
 
 const NewsDetail = () => {
   const location = useLocation();
-  const news = location.state?.news;
+  const { id } = useParams();
+  const suppliedNews = location.state?.news;
+  const [resolved, setResolved] = useState(null);
+  const news = suppliedNews || (resolved?.id === id ? resolved.news : null);
 
-  // ── FIX: use translation + RTL for Urdu ──────────────────────────────────
   const { t, language } = useLanguage();
   const isRTL = language === "urdu";
 
+  useEffect(() => {
+    if (suppliedNews) return;
+    const controller = new AbortController();
+    apiRequest(`/articles/${encodeURIComponent(id)}`, { signal: controller.signal })
+      .then((article) => setResolved({ id, news: article }))
+      .catch((error) => {
+        if (!controller.signal.aborted) setResolved({ id, error: error.message });
+      });
+    return () => controller.abort();
+  }, [id, suppliedNews]);
+
   if (!news) {
     return (
-      <div className="text-white text-center mt-20">
-        Click the link to refer to source.
+      <div className="min-h-screen bg-[#09090b] flex items-center justify-center px-5">
+        <div className="text-center glass-card rounded-2xl p-10 max-w-sm w-full">
+          <p className="text-white/60 text-sm mb-4" role="status">
+            {resolved?.id === id ? resolved.error : "Loading article…"}
+          </p>
+          <Link to="/demo" className="text-blue-400 text-sm hover:underline">
+            ← Back to news
+          </Link>
+        </div>
       </div>
     );
   }
 
-  const { title, thumbnail, description, link, bias_label, rating } = news;
+  const { title, thumbnail, description, link } = news;
 
   return (
-    <div
-      className="min-h-screen bg-[#1E1B4B] p-6 text-white"
-      dir={isRTL ? "rtl" : "ltr"}
-    >
-      <div className="max-w-4xl mx-auto">
+    <div className="min-h-screen bg-[#09090b] text-white" dir={isRTL ? "rtl" : "ltr"}>
+      <div className="max-w-2xl mx-auto px-5 sm:px-8 py-8 sm:py-12 animate-fade-up">
+        {/* Back */}
+        <Link
+          to="/demo"
+          className="inline-flex items-center gap-2 text-sm text-white/35 hover:text-white/60 transition-colors mb-8"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          {t("goBack")}
+        </Link>
+
         {/* Title */}
-        <h1 className="text-4xl font-bold text-center mb-6">{title}</h1>
-
-        {/* Bias / rating badges */}
-        {(bias_label || rating) && (
-          <div className="flex justify-center gap-3 mb-4 flex-wrap">
-            {bias_label && bias_label !== "Unknown" && (
-              <span className="px-3 py-1 text-sm rounded-full bg-white/10 border border-white/20">
-                Bias: {bias_label}
-              </span>
-            )}
-            {rating && rating !== "N/A" && (
-              <span className="px-3 py-1 text-sm rounded-full bg-yellow-500/20 border border-yellow-400/30 text-yellow-300">
-                ⭐ {rating} / 5
-              </span>
-            )}
-          </div>
-        )}
-
-        <hr className="border-t-2 border-white/30 mb-4" />
+        <h1 className="text-xl sm:text-2xl md:text-3xl font-bold leading-snug mb-6">
+          {title}
+        </h1>
 
         {/* Thumbnail */}
         {thumbnail && (
-          <div className="bg-[#5B2A89] p-2 rounded-xl shadow-lg mx-auto max-w-md mb-6">
+          <div className="glass-card rounded-2xl overflow-hidden mb-8">
             <img
               src={thumbnail}
               alt={title}
-              className="w-full h-96 object-cover rounded-lg"
+              className="w-full h-52 sm:h-64 md:h-80 object-cover"
             />
           </div>
         )}
 
-        <hr className="border-t-2 border-white/30 mb-4" />
-
         {/* Description */}
-        <p className="mt-4 text-lg text-center">
-          {description || "Click the link to refer to the source."}
+        <p className="text-sm text-white/45 leading-relaxed mb-8">
+          {description || "Click the link below to read the full article from the source."}
         </p>
 
         {/* Read full article */}
@@ -72,19 +83,15 @@ const NewsDetail = () => {
             href={link}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-blue-400 mt-4 block text-center hover:underline"
+            className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-blue-400 bg-blue-500/10 border border-blue-500/20 hover:bg-blue-500/15 rounded-lg transition-colors"
           >
-            Read Full Article →
+            Read Full Article
+            <ExternalLink className="w-3.5 h-3.5" />
           </a>
         )}
-
-        {/* Go Back — uses translation */}
-        <Link
-          to="/demo"
-          className="block mt-6 bg-blue-600 hover:bg-blue-700 text-white text-center py-2 rounded transition"
-        >
-          {t("goBack")}
-        </Link>
+        {link && (
+          <FramingReview key={link} articles={[news]} />
+        )}
       </div>
     </div>
   );

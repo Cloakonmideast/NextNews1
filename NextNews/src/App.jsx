@@ -1,6 +1,5 @@
 // src/App.jsx
-import React from "react";
-import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
+import { BrowserRouter as Router, Routes, Route, Link } from "react-router-dom";
 import Navbar from "./components/Navbar";
 import HomePage from "./pages/HomePage";
 import LandingPage from "./pages/LandingPage";
@@ -11,9 +10,9 @@ import { LanguageProvider } from "./LanguageContext";
 
 export default function App() {
   return (
-    <LanguageProvider>  {/* <-- Add this wrapper */}
+    <LanguageProvider>
       <Router>
-        <div className="bg-[#1A1A1A] min-h-screen text-white">
+        <div className="bg-[#0b0b0f] min-h-screen text-white">
           <Navbar />
           <Routes>
             <Route path="/" element={<LandingPage />} />
@@ -21,6 +20,12 @@ export default function App() {
             <Route path="/demo/anchor" element={<AnchorPage/>} />
             <Route path="/demo/anchor/customize" element={<CustomizeAvatar />} />
             <Route path="/news/:id" element={<NewsDetail />} />
+            <Route path="*" element={
+              <main className="mx-auto max-w-xl p-10">
+                <h1 className="text-xl font-semibold">Page not found</h1>
+                <Link to="/demo" className="mt-4 inline-block text-blue-400">Browse news</Link>
+              </main>
+            } />
           </Routes>
         </div>
       </Router>

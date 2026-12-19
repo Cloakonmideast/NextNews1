@@ -1,11 +1,30 @@
 // src/LanguageContext.jsx
-import React, { createContext, useState, useContext } from 'react';
+import { useEffect, useState } from 'react';
+import PropTypes from 'prop-types';
 import { translations } from './translations';
+import { LanguageContext } from './useLanguage';
 
-const LanguageContext = createContext();
+const languageKey = 'nextnews-language';
+
+function savedLanguage() {
+  try {
+    const language = localStorage.getItem(languageKey);
+    return Object.hasOwn(translations, language) ? language : 'english';
+  } catch {
+    return 'english';
+  }
+}
 
 export const LanguageProvider = ({ children }) => {
-  const [language, setLanguage] = useState('english'); // Default language
+  const [language, setLanguage] = useState(savedLanguage);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(languageKey, language);
+    } catch {
+      // The selected language still applies for this page session.
+    }
+  }, [language]);
 
   // The 't' function grabs the translated word based on the current language
   const t = (key) => {
@@ -19,5 +38,4 @@ export const LanguageProvider = ({ children }) => {
   );
 };
 
-// Custom hook so we can easily use it in any component
-export const useLanguage = () => useContext(LanguageContext);
+LanguageProvider.propTypes = { children: PropTypes.node.isRequired };

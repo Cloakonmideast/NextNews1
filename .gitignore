@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+/backend/venv/
+/backend/.venv/
+/backend/instance/
+/backend/news_results.json
+/backend/news_summary.txt
+/backend/output.json
+/backend/output.mp3
+/backend/scraped_page_data.json
+/backend/static/output.mp3
+/backend/top_trending_news.json
+/NextNews/dist/
+/NextNews/node_modules/

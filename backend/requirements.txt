@@ -2,11 +2,13 @@ Flask
 flask-cors
 
 requests
+urllib3
 beautifulsoup4
 lxml
 
 google-search-results
-google-generativeai
+google-genai>=1.73.1
+python-dotenv
 
 elevenlabs
 gTTS

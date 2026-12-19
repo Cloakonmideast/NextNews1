@@ -1,18 +1,27 @@
-import React from "react";
+import PropTypes from "prop-types";
 
-const Button = ({text,outlined}) => {
+const Button = ({ text, outlined, onClick, disabled, className = "" }) => {
   return (
     <button
-      className={`px-6 py-3 rounded-3xl font-semibold transition-all duration-300
-            ${
-              outlined
-                ? "cursor-pointer border border-white text-white bg-transparent hover:bg-white hover:text-black"
-                : "cursor-pointer bg-gradient-to-r from-blue-500 to-blue-700 text-white hover:from-blue-700 hover:to-blue-500"
-            }`}
+      onClick={onClick}
+      disabled={disabled}
+      className={`cursor-pointer px-6 py-3 rounded-full text-sm font-semibold transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed ${
+        outlined
+          ? "text-white/70 border border-white/[0.12] bg-transparent hover:bg-white/[0.06] hover:text-white"
+          : "text-white bg-blue-500 hover:bg-blue-600 shadow-lg shadow-blue-500/20"
+      } ${className}`}
     >
       {text}
     </button>
   );
+};
+
+Button.propTypes = {
+  text: PropTypes.node,
+  outlined: PropTypes.bool,
+  onClick: PropTypes.func,
+  disabled: PropTypes.bool,
+  className: PropTypes.string,
 };
 
 export default Button;
